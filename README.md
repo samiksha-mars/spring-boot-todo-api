@@ -48,11 +48,14 @@ curl -X POST http://localhost:8080/api/todos \
 ```
 
 `description` (up to 2000 characters) and `completed` are optional; `completed` defaults
-to `false`.
+to `false`. `PUT` replaces the whole todo, so omitting `completed` there also sets it to
+`false`.
+
+Lists are returned in creation order (by id).
 
 ### Errors
 
 Errors are returned as RFC 7807 `ProblemDetail` JSON:
 
 - `400` for invalid input, with an `errors` object mapping each rejected field to its message
-- `404` when no todo has the given id
+- `404` when no todo has the given id, e.g. `"detail": "Todo with id 42 not found"`

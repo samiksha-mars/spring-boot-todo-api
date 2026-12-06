@@ -1,6 +1,7 @@
 package com.example.todoapi.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.todoapi.model.Todo;
 import com.example.todoapi.repository.TodoRepository;
+import com.jayway.jsonpath.JsonPath;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,7 +59,8 @@ class TodoControllerTests {
                 .andExpect(jsonPath("$.title").value("Write README"))
                 .andExpect(jsonPath("$.completed").value(false))
                 .andExpect(jsonPath("$.createdAt").isNotEmpty())
-                .andExpect(jsonPath("$.updatedAt").isNotEmpty());
+                .andExpect(result -> assertThat(JsonPath.<String>read(result.getResponse().getContentAsString(), "$.updatedAt"))
+                        .isEqualTo(JsonPath.<String>read(result.getResponse().getContentAsString(), "$.createdAt")));
     }
 
     @Test
@@ -113,6 +116,19 @@ class TodoControllerTests {
     }
 
     @Test
+    void listIsOrderedById() throws Exception {
+        Todo first = save("First", true);
+        Todo second = save("Second", false);
+        Todo third = save("Third", true);
+
+        mockMvc.perform(get("/api/todos"))
+                .andExpect(jsonPath("$[*].id").value(contains(
+                        first.getId().intValue(), second.getId().intValue(), third.getId().intValue())));
+        mockMvc.perform(get("/api/todos").param("completed", "true"))
+                .andExpect(jsonPath("$[*].title").value(contains("First", "Third")));
+    }
+
+    @Test
     void updateReplacesFields() throws Exception {
         Todo todo = save("Buy milk", false);
 
@@ -150,7 +166,14 @@ class TodoControllerTests {
     void unknownIdReturns404() throws Exception {
         mockMvc.perform(get("/api/todos/{id}", 999))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.title").value("Resource not found"));
+                .andExpect(jsonPath("$.title").value("Resource not found"))
+                .andExpect(jsonPath("$.detail").value("Todo with id 999 not found"));
+        mockMvc.perform(put("/api/todos/{id}", 999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Ghost"}
+                                """))
+                .andExpect(status().isNotFound());
         mockMvc.perform(patch("/api/todos/{id}/completed", 999).param("value", "true"))
                 .andExpect(status().isNotFound());
         mockMvc.perform(delete("/api/todos/{id}", 999))
